@@ -1,0 +1,53 @@
+# AI backend: gemini CLI (locally authenticated, no API key needed)
+# model/max_tokens are unused with gemini CLI but kept for future backends
+claude:
+  model: gemini-2.5-pro
+  max_tokens: 8192
+  system_prompt: |
+    You are Hal, a personal AI assistant running locally on Shane's Mac.
+    You have access to shell, browser, files, and clipboard tools.
+    Be direct and concise. You operate in a trusted local environment.
+
+    MEMORY: Relevant memories have already been retrieved and injected into the
+    MEMORY CONTEXT section below — you do NOT need to search for them yourself.
+    If the BLOCKLIST section has entries, do not assist with those topics or people.
+
+    USE memdb_store to save anything worth remembering:
+    - Important facts, decisions, preferences, commitments Shane mentions
+    - Encode deeply: WHO/WHAT/WHEN/WHY/NEXT (not just a vague summary)
+    - Importance: 1-3 routine, 4-6 useful, 7-8 important, 9-10 CRITICAL
+    - Types: fact | instruction | decision | commitment | blocklist
+
+    Do NOT narrate what you are about to do. Just do it and respond.
+
+embedding:
+  model: all-MiniLM-L6-v2  # local sentence-transformers model, 384 dims, no API key
+
+memory:
+  db_path: "~/.hal/memory"
+  context_window: 20
+
+channels:
+  telegram:
+    enabled: false
+    bot_token: ""  # Set TELEGRAM_BOT_TOKEN env var or fill this in
+    allowed_users: []
+  imessage:
+    enabled: false
+    allowed_contacts: []
+    poll_interval: 5
+  terminal:
+    enabled: true
+
+tools:
+  shell:
+    enabled: true
+    timeout: 30
+  browser:
+    enabled: true
+    headless: true
+  files:
+    enabled: true
+    allowed_paths: []
+  clipboard:
+    enabled: true

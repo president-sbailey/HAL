@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.backends.legacy:build"
+
+[project]
+name = "hal"
+version = "0.1.0"
+description = "Local personal AI assistant with semantic memory"
+requires-python = ">=3.11"
+dependencies = [
+    "anthropic>=0.40.0",
+    "openai>=1.0.0",
+    "lancedb>=0.8.0",
+    "pyarrow>=14.0.0",
+    "textual>=0.60.0",
+    "python-telegram-bot>=21.0",
+    "pydantic>=2.0.0",
+    "pydantic-settings>=2.0.0",
+    "playwright>=1.40.0",
+    "aiofiles>=23.2.1",
+    "pyyaml>=6.0.1",
+    "rich>=13.0.0",
+    "typer>=0.9.0",
+]
+
+[project.scripts]
+hal = "main:main"
+memdb = "memdb:app"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["core*", "channels*", "tools*", "skills*"]
