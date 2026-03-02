@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Optional
 
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.containers import Horizontal, ScrollableContainer
+from textual.containers import Horizontal, ScrollableContainer, Vertical
 from textual.css.query import NoMatches
 from textual.widget import Widget
 from textual.widgets import Input, Label, Static
@@ -102,26 +102,28 @@ MessageBubble.user .msg-body {
     padding-left: 3;
 }
 
-/* ─── Status bar ────────────────────────────────────── */
+/* ─── Bottom panel (status + input, pinned to bottom) ── */
+#bottom-panel {
+    dock: bottom;
+    height: 4;
+}
+
 StatusBar {
     height: 1;
     background: #05060D;
     color: #14202C;
     padding: 0 3;
-    border-top: solid #0A0C16;
 }
 
-/* ─── Input row ─────────────────────────────────────── */
 #input-row {
     height: 3;
     background: #040710;
     padding: 0 2;
-    border-top: solid #0C0F1C;
 }
 
 #input-prefix {
     width: 3;
-    height: 3;
+    height: 1fr;
     content-align: left middle;
     color: #7A0000;
     text-style: bold;
@@ -129,6 +131,7 @@ StatusBar {
 
 #user-input {
     width: 1fr;
+    height: 1fr;
     background: #03060C;
     color: #7090B0;
     border: tall #0C1828;
@@ -282,10 +285,11 @@ class HalApp(App):
                 "[dim #0F1820]─────────────  SESSION INITIALIZED  ─────────────[/dim #0F1820]",
                 classes="session-marker",
             )
-        yield StatusBar()
-        with Horizontal(id="input-row"):
-            yield Static("›", id="input-prefix")
-            yield Input(placeholder="  transmission...", id="user-input")
+        with Vertical(id="bottom-panel"):
+            yield StatusBar()
+            with Horizontal(id="input-row"):
+                yield Static("›", id="input-prefix")
+                yield Input(placeholder="  transmission...", id="user-input")
 
     async def on_mount(self) -> None:
         self.query_one("#user-input", Input).focus()
