@@ -78,12 +78,17 @@ class ToolsConfig(BaseModel):
     clipboard: ClipboardToolConfig = Field(default_factory=ClipboardToolConfig)
 
 
+class SchedulerConfig(BaseModel):
+    reminders_path: str = "~/.hal/reminders.json"
+
+
 class HalConfig(BaseModel):
     claude: ClaudeConfig = Field(default_factory=ClaudeConfig)
     embedding: EmbeddingConfig = Field(default_factory=EmbeddingConfig)
     memory: MemoryConfig = Field(default_factory=MemoryConfig)
     channels: ChannelsConfig = Field(default_factory=ChannelsConfig)
     tools: ToolsConfig = Field(default_factory=ToolsConfig)
+    scheduler: SchedulerConfig = Field(default_factory=SchedulerConfig)
 
 
 def load_config(path: str | Path | None = None) -> HalConfig:

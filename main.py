@@ -56,6 +56,11 @@ def _build_registry(config, memory: Memory) -> ToolRegistry:
     # Memory tools always registered
     register_memdb(registry, memory)
 
+    # Scheduler tools (require shell to be enabled for crontab operations)
+    if config.tools.shell.enabled:
+        from tools.scheduler import register_scheduler_tools
+        register_scheduler_tools(registry)
+
     return registry
 
 

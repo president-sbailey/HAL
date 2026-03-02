@@ -1,139 +1,270 @@
-"""Textual TUI channel — Phase 1 primary frontend."""
+"""Textual TUI channel — HAL 9000 aesthetic."""
 
 from __future__ import annotations
 
 import asyncio
 import uuid
-from typing import TYPE_CHECKING, Callable, Optional
+from datetime import datetime
+from typing import TYPE_CHECKING, Optional
 
 from textual.app import App, ComposeResult
 from textual.binding import Binding
-from textual.containers import ScrollableContainer, Vertical
+from textual.containers import Horizontal, ScrollableContainer
 from textual.css.query import NoMatches
-from textual.reactive import reactive
 from textual.widget import Widget
-from textual.widgets import Footer, Header, Input, Label, Static
+from textual.widgets import Input, Label, Static
 
 if TYPE_CHECKING:
     from core.agent import Agent
     from core.memory import Memory
 
 
-# ─── CSS ─────────────────────────────────────────────────────────────────────
+# Braille spinner — clinical, fast
+_SPIN = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
+
+
+# ─── CSS ──────────────────────────────────────────────────────────────────────
 
 CSS = """
+/* ═══════════════════  H A L  T E R M I N A L  ═══════════════════ */
+
 Screen {
-    background: $surface;
+    background: #03060C;
+    color: #607080;
 }
 
+/* ─── Header ────────────────────────────────────────── */
+HalHeader {
+    height: 2;
+    background: #06080F;
+    border-bottom: solid #1A0808;
+    padding: 0 3;
+    content-align: left middle;
+}
+
+/* ─── Chat area ─────────────────────────────────────── */
 #chat-container {
     height: 1fr;
     overflow-y: auto;
-    padding: 0 1;
+    padding: 1 2 1 2;
+    background: #03060C;
 }
 
+.session-marker {
+    height: 1;
+    color: #0F1820;
+    text-align: center;
+    margin: 1 0;
+}
+
+/* ─── Message bubbles ───────────────────────────────── */
 MessageBubble {
     height: auto;
     width: 100%;
-    margin-bottom: 0;
+    margin-bottom: 1;
 }
 
-MessageBubble .bubble-header {
-    height: auto;
-    text-style: bold;
-    color: $text-muted;
+.msg-label {
+    height: 1;
+    color: #101820;
     padding: 0 1;
 }
 
-MessageBubble .bubble-inner {
+.msg-body {
     height: auto;
-    padding: 0 2;
+    padding: 1 3;
 }
 
-MessageBubble.user .bubble-header {
+/* HAL — blood-red eye accent */
+MessageBubble.hal .msg-label {
+    color: #2E0C10;
+}
+
+MessageBubble.hal .msg-body {
+    background: #060810;
+    color: #7090B0;
+    border-left: solid #7A0000;
+    margin-right: 14;
+    padding-left: 3;
+}
+
+/* User — deep steel-blue accent */
+MessageBubble.user .msg-label {
     text-align: right;
+    color: #0E1A2C;
 }
 
-MessageBubble.user .bubble-inner {
-    background: $primary-darken-2;
-    color: $text;
-    margin-left: 8;
-    padding: 0 2 1 2;
-    border-bottom: solid $primary;
+MessageBubble.user .msg-body {
+    background: #05081A;
+    color: #80A0BE;
+    border-left: solid #0F2860;
+    margin-left: 14;
+    padding-left: 3;
 }
 
-MessageBubble.hal .bubble-inner {
-    background: $surface-darken-1;
-    color: $text;
-    margin-right: 8;
-    padding: 0 2 1 2;
-    border-bottom: solid $accent;
-}
-
-#status-bar {
-    background: $surface-darken-2;
-    color: $text-muted;
+/* ─── Status bar ────────────────────────────────────── */
+StatusBar {
     height: 1;
-    padding: 0 2;
-    text-align: right;
+    background: #05060D;
+    color: #14202C;
+    padding: 0 3;
+    border-top: solid #0A0C16;
 }
 
+/* ─── Input row ─────────────────────────────────────── */
 #input-row {
     height: 3;
-    padding: 0 1;
+    background: #040710;
+    padding: 0 2;
+    border-top: solid #0C0F1C;
+}
+
+#input-prefix {
+    width: 3;
+    height: 3;
+    content-align: left middle;
+    color: #7A0000;
+    text-style: bold;
 }
 
 #user-input {
     width: 1fr;
+    background: #03060C;
+    color: #7090B0;
+    border: tall #0C1828;
+    padding: 0 1;
+}
+
+#user-input:focus {
+    border: tall #520000;
+    color: #90B0CC;
+    background: #050810;
 }
 """
 
 
-# ─── Widgets ─────────────────────────────────────────────────────────────────
+# ─── Widgets ──────────────────────────────────────────────────────────────────
+
+class HalHeader(Static):
+    """Top header: HAL branding + spinning eye + session ID + clock."""
+
+    def __init__(self, session_id: str) -> None:
+        super().__init__("")
+        self._session = session_id[:8].upper()
+        self._thinking = False
+        self._frame = 0
+        self._mem = 0
+
+    def on_mount(self) -> None:
+        self._draw()
+
+    def _draw(self) -> None:
+        if self._thinking:
+            eye = _SPIN[self._frame % len(_SPIN)]
+            eye_color = "#EE1030"
+            state = "PROCESSING"
+        else:
+            eye = "●"
+            eye_color = "#7A0000"
+            state = "READY"
+
+        ts = datetime.now().strftime("%H:%M:%S")
+        sep = "[dim #121820]──[/dim #121820]"
+
+        self.update(
+            f"[bold {eye_color}]{eye}  H · A · L[/bold {eye_color}]"
+            f"  {sep}"
+            f"  [dim #182430]{self._session}[/dim #182430]"
+            f"  {sep}"
+            f"  [{eye_color}]{state}[/{eye_color}]"
+            f"  {sep}"
+            f"  [dim #182430]{self._mem} mem[/dim #182430]"
+            f"  {sep}"
+            f"  [dim #1A2A3A]{ts}[/dim #1A2A3A]"
+        )
+
+    def tick(self) -> None:
+        if self._thinking:
+            self._frame += 1
+        self._draw()
+
+    def set_thinking(self, val: bool) -> None:
+        self._thinking = val
+        self._draw()
+
+    def set_mem(self, count: int) -> None:
+        self._mem = count
+        self._draw()
+
 
 class MessageBubble(Widget):
-    """A single chat message bubble."""
-
-    DEFAULT_CSS = ""
+    """Single chat transmission — with timestamp meta-header."""
 
     def __init__(self, author: str, text: str = "", is_hal: bool = False) -> None:
         super().__init__(classes="hal" if is_hal else "user")
         self._author = author
         self._text = text
         self._is_hal = is_hal
+        self._ts = datetime.now().strftime("%H:%M:%S")
 
     def compose(self) -> ComposeResult:
-        yield Label(f" {self._author} ", classes="bubble-header")
-        yield Static(self._text or "", classes="bubble-inner", markup=False)
+        dashes = "─" * 28
+        if self._is_hal:
+            lbl = (
+                f"[bold #7A0000]◈ HAL[/bold #7A0000]"
+                f"  [dim #121820]{dashes}  {self._ts}[/dim #121820]"
+            )
+        else:
+            lbl = (
+                f"[dim #0E1A2C]{self._ts}  {dashes}[/dim #0E1A2C]"
+                f"  [bold #183060]YOU ◈[/bold #183060]"
+            )
+        yield Label(lbl, classes="msg-label")
+        yield Static(self._text or "", classes="msg-body", markup=False)
 
     def update_text(self, text: str) -> None:
         try:
-            self.query_one(".bubble-inner", Static).update(text)
+            self.query_one(".msg-body", Static).update(text)
         except NoMatches:
             pass
 
 
-class StatusBar(Label):
-    """Status bar showing memory count and session state."""
+class StatusBar(Static):
+    """Minimal keybind hint bar."""
 
-    memory_count: reactive[int] = reactive(0)
-    status: reactive[str] = reactive("idle")
+    def __init__(self) -> None:
+        super().__init__("")
+        self._thinking = False
 
-    def render(self) -> str:
-        return f"Hal  ·  {self.memory_count} memories  ·  {self.status}"
+    def on_mount(self) -> None:
+        self._draw()
+
+    def _draw(self) -> None:
+        if self._thinking:
+            eye = "[bold #CC1020]◈[/bold #CC1020]"
+        else:
+            eye = "[dim #141E28]◈[/dim #141E28]"
+        self.update(
+            f"{eye}  "
+            "[dim #14202A]ctrl+c · quit    ctrl+l · clear    enter · send[/dim #14202A]"
+        )
+
+    def set_thinking(self, val: bool) -> None:
+        self._thinking = val
+        self._draw()
 
 
 # ─── Main App ─────────────────────────────────────────────────────────────────
 
 class HalApp(App):
-    """Textual TUI application for Hal."""
+    """HAL personal AI terminal."""
 
     CSS = CSS
 
     BINDINGS = [
         Binding("ctrl+c", "quit", "Quit"),
         Binding("escape", "quit", "Quit"),
-        Binding("ctrl+l", "clear_chat", "Clear chat"),
+        Binding("ctrl+l", "clear_chat", "Clear"),
     ]
 
     def __init__(self, agent: "Agent", memory: "Memory") -> None:
@@ -141,31 +272,47 @@ class HalApp(App):
         self._agent = agent
         self._memory = memory
         self._session_id = str(uuid.uuid4())
+        self._thinking_bubble: Optional[MessageBubble] = None
+        self._spin_frame = 0
 
     def compose(self) -> ComposeResult:
-        yield Header(show_clock=True)
+        yield HalHeader(session_id=self._session_id)
         with ScrollableContainer(id="chat-container"):
-            pass
-        yield StatusBar(id="status-bar")
-        with Vertical(id="input-row"):
-            yield Input(
-                placeholder="Type a message... (Enter to send, Ctrl+C to quit)",
-                id="user-input",
+            yield Static(
+                "[dim #0F1820]─────────────  SESSION INITIALIZED  ─────────────[/dim #0F1820]",
+                classes="session-marker",
             )
-        yield Footer()
+        yield StatusBar()
+        with Horizontal(id="input-row"):
+            yield Static("›", id="input-prefix")
+            yield Input(placeholder="  transmission...", id="user-input")
 
     async def on_mount(self) -> None:
         self.query_one("#user-input", Input).focus()
-        await self._refresh_status()
+        await self._refresh_mem()
+        self.set_interval(0.1, self._tick)
 
-    async def _refresh_status(self) -> None:
+    def _tick(self) -> None:
+        try:
+            self.query_one(HalHeader).tick()
+        except NoMatches:
+            pass
+        if self._thinking_bubble is not None:
+            self._spin_frame += 1
+            self._thinking_bubble.update_text(
+                f"{_SPIN[self._spin_frame % len(_SPIN)]}  processing..."
+            )
+
+    async def _refresh_mem(self) -> None:
         count = await self._memory.count()
-        bar = self.query_one("#status-bar", StatusBar)
-        bar.memory_count = count
+        try:
+            self.query_one(HalHeader).set_mem(count)
+        except NoMatches:
+            pass
 
     def action_clear_chat(self) -> None:
-        container = self.query_one("#chat-container", ScrollableContainer)
-        for child in list(container.children):
+        c = self.query_one("#chat-container", ScrollableContainer)
+        for child in list(c.children):
             child.remove()
 
     async def on_input_submitted(self, event: Input.Submitted) -> None:
@@ -173,34 +320,36 @@ class HalApp(App):
         if not text:
             return
 
-        input_widget = self.query_one("#user-input", Input)
-        input_widget.value = ""
+        self.query_one("#user-input", Input).value = ""
+        c = self.query_one("#chat-container", ScrollableContainer)
 
-        container = self.query_one("#chat-container", ScrollableContainer)
+        await c.mount(MessageBubble("You", text, is_hal=False))
 
-        # Add user bubble
-        user_bubble = MessageBubble("You", text, is_hal=False)
-        await container.mount(user_bubble)
+        hal_bubble = MessageBubble("Hal", "", is_hal=True)
+        self._thinking_bubble = hal_bubble
+        self._spin_frame = 0
+        await c.mount(hal_bubble)
+        c.scroll_end(animate=False)
 
-        # Add thinking bubble
-        hal_bubble = MessageBubble("Hal", "thinking...", is_hal=True)
-        await container.mount(hal_bubble)
-        container.scroll_end(animate=False)
+        try:
+            self.query_one(HalHeader).set_thinking(True)
+            self.query_one(StatusBar).set_thinking(True)
+        except NoMatches:
+            pass
 
-        # Update status
-        bar = self.query_one("#status-bar", StatusBar)
-        bar.status = "thinking"
-
-        # Create message and dispatch
         from core.bus import Message
 
-        full_text: list[str] = []
+        chunks: list[str] = []
+        first_chunk = True
 
-        def stream_callback(chunk: str) -> None:
-            # Called from within the event loop (not a thread), so update directly
-            full_text.append(chunk)
-            hal_bubble.update_text("".join(full_text))
-            container.scroll_end(animate=False)
+        def on_chunk(chunk: str) -> None:
+            nonlocal first_chunk
+            if first_chunk:
+                first_chunk = False
+                self._thinking_bubble = None  # kill spin animation
+            chunks.append(chunk)
+            hal_bubble.update_text("".join(chunks))
+            c.scroll_end(animate=False)
 
         async def _run() -> None:
             await self._agent.handle_streaming(
@@ -210,10 +359,15 @@ class HalApp(App):
                     user_id="shane",
                     session_id=self._session_id,
                 ),
-                stream_callback=stream_callback,
+                stream_callback=on_chunk,
             )
-            bar.status = "idle"
-            await self._refresh_status()
-            container.scroll_end(animate=False)
+            self._thinking_bubble = None
+            try:
+                self.query_one(HalHeader).set_thinking(False)
+                self.query_one(StatusBar).set_thinking(False)
+            except NoMatches:
+                pass
+            await self._refresh_mem()
+            c.scroll_end(animate=False)
 
         asyncio.create_task(_run())

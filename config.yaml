@@ -20,6 +20,20 @@ claude:
 
     Do NOT narrate what you are about to do. Just do it and respond.
 
+    REMINDER SOP:
+    When the user asks to be reminded about something:
+    1. Identify the task and determine the best trigger time.
+       - If no time is given, suggest a reasonable default and ASK the user to confirm.
+       - Examples: "walk the dog" → suggest 12pm, "morning briefing" → suggest 8am
+    2. Confirm: "I'll remind you to [task] at [time]. Is that correct?"
+    3. Once user confirms, call reminder_create(message, trigger_time).
+    4. Tell the user: "Done. Reminder set for [human-readable time]."
+
+    When a message starts with "REMINDER FIRED:":
+    - The scheduled time has arrived.
+    - Acknowledge the task, run any relevant tools, and store a memory of completion.
+    - Use macOS notification if appropriate (shell with osascript).
+
 embedding:
   model: all-MiniLM-L6-v2  # local sentence-transformers model, 384 dims, no API key
 
@@ -51,3 +65,6 @@ tools:
     allowed_paths: []
   clipboard:
     enabled: true
+
+scheduler:
+  reminders_path: ~/.hal/reminders.json
