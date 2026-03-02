@@ -8,9 +8,16 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
+
+# ── Fix PATH immediately — cron runs with /usr/bin:/bin only ──────────────────
+# Must happen before any subprocess calls (gemini CLI lives in /opt/homebrew/bin)
+for _p in ("/opt/homebrew/bin", "/usr/local/bin", str(Path.home() / ".local/bin")):
+    if os.path.isdir(_p) and _p not in os.environ.get("PATH", "").split(":"):
+        os.environ["PATH"] = f"{_p}:{os.environ.get('PATH', '')}"
 
 # Ensure project root is on sys.path when invoked directly by cron
 sys.path.insert(0, str(Path(__file__).parent))
@@ -41,13 +48,19 @@ def _load_reminder(reminder_id: str) -> dict | None:
 
 
 def _notify(title: str, body: str) -> None:
-    safe_body = body.replace('"', '\\"').replace("'", "\\'")
-    safe_title = title.replace('"', '\\"').replace("'", "\\'")
+    # Use launchctl asuser so osascript reaches the logged-in GUI session.
+    # Plain osascript from cron has no display connection and silently fails.
+    safe_body = body.replace('"', '\\"')
+    safe_title = title.replace('"', '\\"')
+    uid = os.getuid()
     try:
         subprocess.run(
-            ["osascript", "-e",
-             f'display notification "{safe_body}" with title "{safe_title}"'],
-            timeout=5,
+            [
+                "launchctl", "asuser", str(uid),
+                "/usr/bin/osascript", "-e",
+                f'display notification "{safe_body}" with title "{safe_title}"',
+            ],
+            timeout=10,
             capture_output=True,
         )
     except Exception:
